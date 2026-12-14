@@ -4,6 +4,7 @@ import { StringSession } from 'telegram/sessions/index.js';
 import { errors } from 'telegram';
 import { config } from './config.js';
 import { readRange } from './range.js';
+import { parseCaption } from './caption.js';
 
 let client;
 let channelEntity;
@@ -50,13 +51,17 @@ function describe(message) {
   if (!doc) return null;
   const videoAttr = doc.attributes.find((a) => a instanceof Api.DocumentAttributeVideo);
   const nameAttr = doc.attributes.find((a) => a instanceof Api.DocumentAttributeFilename);
-  const [firstLine, ...rest] = (message.message || '').trim().split('\n');
   const fileName = nameAttr?.fileName || '';
+  const { title, description, tags } = parseCaption(
+    message.message || '',
+    fileName.replace(/\.[^.]+$/, '') || `วิดีโอ #${message.id}`,
+  );
 
   return {
     id: message.id,
-    title: firstLine?.trim() || fileName.replace(/\.[^.]+$/, '') || `วิดีโอ #${message.id}`,
-    description: rest.join('\n').trim(),
+    title,
+    description,
+    tags,
     fileName,
     mimeType: doc.mimeType,
     size: Number(doc.size),

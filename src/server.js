@@ -140,6 +140,8 @@ app.get('/stream/:id', async (req, res) => {
 });
 
 app.use(express.static(path.resolve('public')));
+// ฟอนต์ไทย (Kanit, IBM Plex Sans Thai) เสิร์ฟจากเครื่องเราเอง ไม่ต้องพึ่ง Google Fonts
+app.use('/fonts', express.static(path.resolve('node_modules/@fontsource'), { maxAge: '30d', immutable: true }));
 app.get('/watch/:id', (req, res) => res.sendFile(path.resolve('public/watch.html')));
 
 // ── ซิงก์รายการหนังจากช่อง Telegram ───────────────────────────────

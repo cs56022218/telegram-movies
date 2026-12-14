@@ -34,6 +34,7 @@ export function createPlayer(root, movie, { nextMovie, startAt } = {}) {
   const pipBtn = el('button', { class: 'ctl pip-btn', title: 'จอลอย (Picture-in-Picture)', 'aria-label': 'จอลอย', html: icons.pip });
   const fsBtn = el('button', { class: 'ctl', title: 'เต็มจอ (F)', 'aria-label': 'เต็มจอ', html: icons.fullscreen });
   if (!document.pictureInPictureEnabled) pipBtn.hidden = true;
+  const keysBtn = el('button', { class: 'ctl keys-btn', title: 'คีย์ลัด (?)', 'aria-label': 'ดูคีย์ลัด', 'aria-expanded': 'false', html: icons.keyboard });
 
   const controls = el('div', { class: 'controls' },
     seek,
@@ -42,7 +43,7 @@ export function createPlayer(root, movie, { nextMovie, startAt } = {}) {
       el('div', { class: 'volume' }, muteBtn, volume),
       time,
       el('span', { class: 'spacer' }),
-      speedBtn, pipBtn, fsBtn));
+      speedBtn, keysBtn, pipBtn, fsBtn));
 
   const toast = el('div', { class: 'toast hide' });
   const titleBar = el('div', { class: 'player-title' }, movie.title);
@@ -165,6 +166,25 @@ export function createPlayer(root, movie, { nextMovie, startAt } = {}) {
     const i = SPEEDS.indexOf(video.playbackRate);
     setSpeed(SPEEDS[(i + 1) % SPEEDS.length]);
   });
+  const k = (...keys) => el('span', {}, keys.map((key) => el('kbd', {}, key)));
+  const keysPanel = el('div', { class: 'keys-panel', hidden: true },
+    el('strong', {}, 'คีย์ลัด'),
+    k('Space'), el('span', {}, 'เล่น / หยุด'),
+    k('←', '→'), el('span', {}, 'ถอย / ข้าม 5 วินาที'),
+    k('J', 'L'), el('span', {}, 'ถอย / ข้าม 10 วินาที'),
+    k('↑', '↓'), el('span', {}, 'เสียงดัง / เบา'),
+    k('M'), el('span', {}, 'ปิดเสียง'),
+    k('F'), el('span', {}, 'เต็มจอ'),
+    k('<', '>'), el('span', {}, 'ความเร็ว'),
+    k('0', '9'), el('span', {}, 'ไปที่ 0–90%'));
+  root.append(keysPanel);
+  const toggleKeys = (show = keysPanel.hidden) => {
+    keysPanel.hidden = !show;
+    keysBtn.setAttribute('aria-expanded', String(show));
+    if (show) showControls(); else wakeControls();
+  };
+  keysBtn.addEventListener('click', () => toggleKeys());
+
   pipBtn.addEventListener('click', () => {
     if (document.pictureInPictureElement) document.exitPictureInPicture();
     else video.requestPictureInPicture().catch(() => {});
@@ -270,6 +290,8 @@ export function createPlayer(root, movie, { nextMovie, startAt } = {}) {
       arrowdown: () => { video.volume = Math.max(video.volume - 0.1, 0); flash('center', video.volume === 0 ? icons.muted : icons.volume); },
       m: () => { video.muted = !video.muted; flash('center', video.muted ? icons.muted : icons.volume); },
       f: toggleFullscreen,
+      '?': () => toggleKeys(),
+      escape: () => toggleKeys(false),
       '>': () => setSpeed(SPEEDS[Math.min(SPEEDS.indexOf(video.playbackRate) + 1, SPEEDS.length - 1)]),
       '<': () => setSpeed(SPEEDS[Math.max(SPEEDS.indexOf(video.playbackRate) - 1, 0)]),
     };

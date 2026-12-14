@@ -3,39 +3,41 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b0c10">
+  <meta name="theme-color" content="#07080b">
   <title>กำลังโหลด…</title>
+  <link rel="preload" href="/fonts/kanit/files/kanit-thai-600-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <header class="topbar solid">
     <a class="icon-btn" href="/" id="back" aria-label="กลับไปหน้ารวม" title="กลับไปหน้ารวม"></a>
-    <a class="brand" href="/">
-      <span class="brand-mark" id="brand-mark"></span>
-      <span class="brand-name" id="brand-name">Movies</span>
-    </a>
+    <a class="brand" href="/" id="brand"></a>
   </header>
 
-  <main class="page-top">
-    <div class="watch-layout">
+  <div class="watch">
+    <div class="ambient" id="ambient" aria-hidden="true"></div>
+
+    <div class="watch-main">
       <div class="player" id="player"></div>
-
       <section class="details" id="details"></section>
-
-      <section class="section" id="more-section" hidden>
-        <div class="section-head"><h2>เรื่องอื่น ๆ</h2></div>
-        <div class="grid" id="more"></div>
-      </section>
     </div>
-  </main>
+
+    <aside class="up-next" id="up-next" hidden>
+      <h2>เรื่องถัดไป</h2>
+      <div class="up-next-list" id="up-next-list"></div>
+    </aside>
+  </div>
+  <footer class="footer" id="footer"></footer>
 
   <script type="module">
-    import { el, icons, movieCard, fetchMovies, formatDate, formatLength, formatSize, qualityLabel } from '/common.js';
+    import {
+      el, setChildren, icons, brandMark, miniCard, fetchMovies, applyGlow,
+      formatDate, formatLength, formatSize, qualityLabel,
+    } from '/common.js';
     import { createPlayer } from '/player.js';
 
     const $ = (id) => document.getElementById(id);
     $('back').innerHTML = icons.back;
-    $('brand-mark').innerHTML = icons.play;
 
     const id = Number(location.pathname.split('/').pop());
     const params = new URLSearchParams(location.search);
@@ -44,54 +46,96 @@
     let data;
     try {
       data = await fetchMovies();
-    } catch (err) {
+    } catch {
       data = { movies: [] };
     }
-    $('brand-name').textContent = data.siteName || 'Movies';
+    const siteName = data.siteName || 'Movies';
+    setChildren($('brand'), brandMark(), el('span', { class: 'brand-name' }, siteName));
+
     const movies = [...data.movies].sort((a, b) => b.date - a.date);
     const index = movies.findIndex((m) => m.id === id);
     const movie = movies[index];
 
     if (!movie) {
-      document.title = 'ไม่พบหนังเรื่องนี้';
+      document.title = `ไม่พบหนัง · ${siteName}`;
       $('player').replaceWith(el('div', { class: 'empty' },
+        el('div', { class: 'empty-icon', html: icons.film }),
         el('strong', {}, 'ไม่พบหนังเรื่องนี้'),
         'อาจถูกลบออกจากช่องแล้ว ',
-        el('a', { href: '/', style: 'color:var(--accent)' }, 'กลับไปหน้ารวม')));
+        el('a', { href: '/', style: 'color:var(--gold)' }, 'กลับไปหน้ารวม')));
     } else {
-      document.title = `${movie.title} · ${data.siteName || 'Movies'}`;
+      document.title = `${movie.title} · ${siteName}`;
+
+      // แสงเรืองรอบตัวเล่น ใช้สีจากภาพปก
+      if (movie.hasPoster) {
+        const img = el('img', { src: `/poster/${movie.id}`, alt: '' });
+        applyGlow(img);
+        $('ambient').append(img);
+      }
+
+      // เรื่องถัดไป: เรื่องในหมวดเดียวกันก่อน แล้วตามด้วยเรื่องอื่นตามวันที่
       const others = movies.filter((m) => m.id !== id);
-      const nextMovie = movies[index + 1] || others[0];
+      const sameTag = (m) => (m.tags || []).some((t) => movie.tags?.includes(t));
+      const upNext = [...others.slice(index), ...others.slice(0, index)]
+        .sort((a, b) => Number(sameTag(b)) - Number(sameTag(a)));
+      const nextMovie = upNext[0];
 
       const player = createPlayer($('player'), movie, { nextMovie, startAt });
       player.focus();
 
+      // รายละเอียด
       const quality = qualityLabel(movie);
-      $('details').replaceChildren(
-        el('div', {},
-          el('h1', {}, movie.title),
-          el('div', { class: 'facts' },
-            quality && el('span', { class: 'tag' }, quality),
-            movie.duration > 0 && el('span', {}, formatLength(movie.duration)),
-            movie.width > 0 && el('span', {}, `${movie.width}×${movie.height}`),
-            el('span', {}, formatSize(movie.size)),
-            el('span', {}, `เพิ่มเมื่อ ${formatDate(movie.date)}`)),
-          movie.description && el('p', { class: 'description' }, movie.description)),
-        el('div', { class: 'shortcuts' },
-          el('strong', {}, 'คีย์ลัด'),
-          el('span', {}, el('kbd', {}, 'Space')), el('span', {}, 'เล่น / หยุด'),
-          el('span', {}, el('kbd', {}, '←'), ' ', el('kbd', {}, '→')), el('span', {}, 'ถอย / ข้าม 5 วินาที'),
-          el('span', {}, el('kbd', {}, 'J'), ' ', el('kbd', {}, 'L')), el('span', {}, 'ถอย / ข้าม 10 วินาที'),
-          el('span', {}, el('kbd', {}, '↑'), ' ', el('kbd', {}, '↓')), el('span', {}, 'เสียง'),
-          el('span', {}, el('kbd', {}, 'F')), el('span', {}, 'เต็มจอ'),
-          el('span', {}, el('kbd', {}, 'M')), el('span', {}, 'ปิดเสียง'),
-          el('span', {}, el('kbd', {}, '0'), '–', el('kbd', {}, '9')), el('span', {}, 'ไปที่ 0–90%')));
+      const facts = [
+        movie.duration > 0 && formatLength(movie.duration),
+        movie.width > 0 && `${movie.width}×${movie.height}`,
+        formatSize(movie.size),
+        `เพิ่มเมื่อ ${formatDate(movie.date)}`,
+      ].filter(Boolean);
 
-      if (others.length) {
-        $('more-section').hidden = false;
-        $('more').replaceChildren(...others.slice(0, 12).map((m) => movieCard(m)));
+      const copyBtn = el('button', { class: 'btn btn-ghost btn-sm' },
+        el('span', { html: icons.link, style: 'display:contents' }), 'คัดลอกลิงก์');
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(location.origin + location.pathname);
+          setChildren(copyBtn, el('span', { html: icons.check, style: 'display:contents' }), 'คัดลอกแล้ว');
+          setTimeout(() => setChildren(copyBtn, el('span', { html: icons.link, style: 'display:contents' }), 'คัดลอกลิงก์'), 2000);
+        } catch {
+          prompt('คัดลอกลิงก์นี้', location.origin + location.pathname);
+        }
+      });
+
+      let description = null;
+      if (movie.description) {
+        const box = el('div', { class: 'description-box clamped' }, el('p', {}, movie.description));
+        const long = movie.description.length > 220 || movie.description.split('\n').length > 3;
+        if (long) {
+          const more = el('button', {}, 'อ่านเพิ่มเติม');
+          more.addEventListener('click', () => {
+            const clamped = box.classList.toggle('clamped');
+            more.textContent = clamped ? 'อ่านเพิ่มเติม' : 'ย่อ';
+          });
+          box.append(more);
+        } else box.classList.remove('clamped');
+        description = box;
+      }
+
+      setChildren($('details'),
+        el('h1', {}, movie.title),
+        el('div', { class: 'meta' },
+          quality && el('span', { class: 'tag tag-outline' }, quality),
+          facts.flatMap((f, i) => (i ? [el('span', { class: 'dot' }), el('span', {}, f)] : [el('span', {}, f)]))),
+        movie.tags?.length > 0 && el('div', { class: 'details-tags' },
+          movie.tags.map((t) => el('a', { class: 'tag tag-soft', href: `/?tag=${encodeURIComponent(t)}#all-section` }, `#${t}`))),
+        description,
+        el('div', { class: 'details-actions' }, copyBtn));
+
+      if (upNext.length) {
+        $('up-next').hidden = false;
+        setChildren($('up-next-list'), upNext.slice(0, 15).map(miniCard));
       }
     }
+
+    setChildren($('footer'), el('span', {}, siteName), el('span', {}, 'ไฟล์หนังทั้งหมดเก็บอยู่ใน Telegram'));
   </script>
 </body>
 </html>

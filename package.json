@@ -13,6 +13,8 @@
   "description": "",
   "type": "module",
   "dependencies": {
+    "@fontsource/ibm-plex-sans-thai": "^5.3.1",
+    "@fontsource/kanit": "^5.3.1",
     "big-integer": "^1.6.52",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
