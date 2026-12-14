@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0c10">
+  <title>กำลังโหลด…</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar solid">
+    <a class="icon-btn" href="/" id="back" aria-label="กลับไปหน้ารวม" title="กลับไปหน้ารวม"></a>
+    <a class="brand" href="/">
+      <span class="brand-mark" id="brand-mark"></span>
+      <span class="brand-name" id="brand-name">Movies</span>
+    </a>
+  </header>
+
+  <main class="page-top">
+    <div class="watch-layout">
+      <div class="player" id="player"></div>
+
+      <section class="details" id="details"></section>
+
+      <section class="section" id="more-section" hidden>
+        <div class="section-head"><h2>เรื่องอื่น ๆ</h2></div>
+        <div class="grid" id="more"></div>
+      </section>
+    </div>
+  </main>
+
+  <script type="module">
+    import { el, icons, movieCard, fetchMovies, formatDate, formatLength, formatSize, qualityLabel } from '/common.js';
+    import { createPlayer } from '/player.js';
+
+    const $ = (id) => document.getElementById(id);
+    $('back').innerHTML = icons.back;
+    $('brand-mark').innerHTML = icons.play;
+
+    const id = Number(location.pathname.split('/').pop());
+    const params = new URLSearchParams(location.search);
+    const startAt = params.has('t') ? Number(params.get('t')) || 0 : undefined;
+
+    let data;
+    try {
+      data = await fetchMovies();
+    } catch (err) {
+      data = { movies: [] };
+    }
+    $('brand-name').textContent = data.siteName || 'Movies';
+    const movies = [...data.movies].sort((a, b) => b.date - a.date);
+    const index = movies.findIndex((m) => m.id === id);
+    const movie = movies[index];
+
+    if (!movie) {
+      document.title = 'ไม่พบหนังเรื่องนี้';
+      $('player').replaceWith(el('div', { class: 'empty' },
+        el('strong', {}, 'ไม่พบหนังเรื่องนี้'),
+        'อาจถูกลบออกจากช่องแล้ว ',
+        el('a', { href: '/', style: 'color:var(--accent)' }, 'กลับไปหน้ารวม')));
+    } else {
+      document.title = `${movie.title} · ${data.siteName || 'Movies'}`;
+      const others = movies.filter((m) => m.id !== id);
+      const nextMovie = movies[index + 1] || others[0];
+
+      const player = createPlayer($('player'), movie, { nextMovie, startAt });
+      player.focus();
+
+      const quality = qualityLabel(movie);
+      $('details').replaceChildren(
+        el('div', {},
+          el('h1', {}, movie.title),
+          el('div', { class: 'facts' },
+            quality && el('span', { class: 'tag' }, quality),
+            movie.duration > 0 && el('span', {}, formatLength(movie.duration)),
+            movie.width > 0 && el('span', {}, `${movie.width}×${movie.height}`),
+            el('span', {}, formatSize(movie.size)),
+            el('span', {}, `เพิ่มเมื่อ ${formatDate(movie.date)}`)),
+          movie.description && el('p', { class: 'description' }, movie.description)),
+        el('div', { class: 'shortcuts' },
+          el('strong', {}, 'คีย์ลัด'),
+          el('span', {}, el('kbd', {}, 'Space')), el('span', {}, 'เล่น / หยุด'),
+          el('span', {}, el('kbd', {}, '←'), ' ', el('kbd', {}, '→')), el('span', {}, 'ถอย / ข้าม 5 วินาที'),
+          el('span', {}, el('kbd', {}, 'J'), ' ', el('kbd', {}, 'L')), el('span', {}, 'ถอย / ข้าม 10 วินาที'),
+          el('span', {}, el('kbd', {}, '↑'), ' ', el('kbd', {}, '↓')), el('span', {}, 'เสียง'),
+          el('span', {}, el('kbd', {}, 'F')), el('span', {}, 'เต็มจอ'),
+          el('span', {}, el('kbd', {}, 'M')), el('span', {}, 'ปิดเสียง'),
+          el('span', {}, el('kbd', {}, '0'), '–', el('kbd', {}, '9')), el('span', {}, 'ไปที่ 0–90%')));
+
+      if (others.length) {
+        $('more-section').hidden = false;
+        $('more').replaceChildren(...others.slice(0, 12).map((m) => movieCard(m)));
+      }
+    }
+  </script>
+</body>
+</html>

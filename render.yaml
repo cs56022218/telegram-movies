@@ -1,0 +1,31 @@
+# Render Blueprint: New → Blueprint → เลือก repo นี้
+# ค่าที่เป็นความลับ (sync: false) Render จะให้กรอกเองตอนสร้าง ไม่เก็บไว้ในไฟล์นี้
+services:
+  - type: web
+    name: telegram-movies
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: TG_API_ID
+        sync: false
+      - key: TG_API_HASH
+        sync: false
+      - key: TG_SESSION
+        sync: false
+      - key: TG_CHANNEL
+        sync: false
+      - key: SITE_PASSWORD
+        sync: false
+      - key: SITE_USER
+        value: viewer
+      - key: SITE_NAME
+        value: My Movies
+      - key: SYNC_INTERVAL_MINUTES
+        value: "10"

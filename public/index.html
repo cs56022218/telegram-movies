@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0c10">
+  <title>หนังทั้งหมด</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar" id="topbar">
+    <a class="brand" href="/">
+      <span class="brand-mark" id="brand-mark"></span>
+      <span class="brand-name" id="brand-name">Movies</span>
+    </a>
+    <label class="search-box">
+      <span id="search-icon"></span>
+      <input class="search" id="search" type="search" placeholder="ค้นหาชื่อเรื่อง…" aria-label="ค้นหาชื่อเรื่อง" autocomplete="off">
+    </label>
+    <button class="icon-btn" id="sync" title="ดึงรายการหนังใหม่จากช่อง Telegram" aria-label="ซิงก์รายการหนัง"></button>
+  </header>
+
+  <section class="hero hero-empty" id="hero">
+    <div class="hero-bg" id="hero-bg"></div>
+    <div class="hero-inner">
+      <div class="hero-copy" id="hero-copy">
+        <span class="eyebrow">กำลังโหลด…</span>
+      </div>
+      <div class="hero-art" id="hero-art"></div>
+    </div>
+  </section>
+
+  <main>
+    <div id="notice"></div>
+
+    <section class="section" id="continue-section" hidden>
+      <div class="section-head"><h2>ดูต่อ</h2></div>
+      <div class="row" id="continue-row"></div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2 id="list-title">ทั้งหมด</h2>
+        <span class="count" id="count"></span>
+        <span class="spacer"></span>
+        <select class="select" id="sort" aria-label="เรียงลำดับ">
+          <option value="new">ใหม่สุด</option>
+          <option value="old">เก่าสุด</option>
+          <option value="title">ชื่อ ก–ฮ</option>
+          <option value="long">ยาวสุด</option>
+          <option value="short">สั้นสุด</option>
+        </select>
+      </div>
+      <div class="grid" id="grid"></div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      el, icons, movieCard, fetchMovies, resume,
+      formatDate, formatLength, formatDuration, qualityLabel,
+    } from '/common.js';
+
+    const $ = (id) => document.getElementById(id);
+    const grid = $('grid');
+    const search = $('search');
+    const sort = $('sort');
+    const syncBtn = $('sync');
+    let data = { movies: [] };
+
+    $('brand-mark').innerHTML = icons.play;
+    $('search-icon').innerHTML = icons.search;
+    syncBtn.innerHTML = icons.sync;
+
+    // แถบบนทึบขึ้นเมื่อเลื่อนลง
+    const topbar = $('topbar');
+    const onScroll = () => topbar.classList.toggle('solid', scrollY > 40);
+    addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+
+    // โครงร่างระหว่างโหลด
+    grid.replaceChildren(...Array.from({ length: 8 }, () =>
+      el('div', { class: 'card skeleton' }, el('div', { class: 'thumb' }), el('div', { class: 'card-body' }, el('span'), el('span', { style: 'width:40%' })))));
+
+    // ── Hero: เรื่องที่กำลังดูค้าง ไม่มีก็เรื่องใหม่ล่าสุด ──
+    function renderHero(movies) {
+      const hero = $('hero');
+      const inProgress = movies
+        .filter((m) => resume.progress(m) > 0)
+        .sort((a, b) => (Number(localStorage.getItem(`seen:${b.id}`)) || 0) - (Number(localStorage.getItem(`seen:${a.id}`)) || 0));
+      const movie = inProgress[0] || movies[0];
+
+      if (!movie) {
+        hero.classList.add('hero-empty');
+        $('hero-bg').replaceChildren();
+        $('hero-copy').replaceChildren(
+          el('span', { class: 'eyebrow' }, 'ยินดีต้อนรับ'),
+          el('h1', {}, 'ยังไม่มีหนังในคลัง'),
+          el('p', { class: 'description' }, 'อัปโหลดวิดีโอ MP4 เข้าช่อง Telegram แล้วกดปุ่มซิงก์มุมขวาบน\nบรรทัดแรกของ caption จะเป็นชื่อเรื่อง'));
+        return;
+      }
+
+      hero.classList.toggle('hero-empty', !movie.hasPoster);
+      const poster = movie.hasPoster ? `/poster/${movie.id}` : null;
+      $('hero-bg').replaceChildren(...(poster ? [el('img', { src: poster, alt: '' })] : []));
+      $('hero-art').replaceChildren(...(poster ? [el('img', { src: poster, alt: movie.title })] : []));
+
+      const progress = resume.progress(movie);
+      const quality = qualityLabel(movie);
+      // ห่อด้วย el() เพราะ replaceChildren ของเบราว์เซอร์จะแปลง false เป็นข้อความ "false"
+      $('hero-copy').replaceChildren(...el('div', {},
+        el('span', { class: 'eyebrow' }, progress ? 'ดูค้างไว้' : 'เพิ่มล่าสุด'),
+        el('h1', {}, movie.title),
+        el('div', { class: 'facts' },
+          quality && el('span', { class: 'tag' }, quality),
+          movie.duration > 0 && el('span', {}, formatLength(movie.duration)),
+          el('span', {}, formatDate(movie.date))),
+        movie.description && el('p', { class: 'description' }, movie.description),
+        progress > 0 && el('div', { class: 'hero-progress' },
+          el('div', { class: 'progress-line' }, el('span', { style: `width:${(progress * 100).toFixed(1)}%` })),
+          el('small', {}, `เหลืออีก ${formatLength(Math.max(movie.duration - resume.get(movie.id), 0)) || 'ไม่กี่วินาที'}`)),
+        el('div', { class: 'hero-actions' },
+          el('a', { class: 'btn btn-primary', href: `/watch/${movie.id}` },
+            el('span', { html: icons.play, style: 'display:contents' }),
+            progress ? `ดูต่อ ${formatDuration(resume.get(movie.id))}` : 'เล่นเลย'),
+          progress > 0 && el('a', { class: 'btn btn-ghost', href: `/watch/${movie.id}?t=0` }, 'เริ่มใหม่'))).childNodes);
+    }
+
+    function renderContinue(movies) {
+      const list = movies.filter((m) => resume.progress(m) > 0);
+      $('continue-section').hidden = list.length === 0 || search.value.trim() !== '';
+      $('continue-row').replaceChildren(...list.map((m) => movieCard(m)));
+    }
+
+    const sorters = {
+      new: (a, b) => b.date - a.date,
+      old: (a, b) => a.date - b.date,
+      title: (a, b) => a.title.localeCompare(b.title, 'th'),
+      long: (a, b) => (b.duration || 0) - (a.duration || 0),
+      short: (a, b) => (a.duration || 0) - (b.duration || 0),
+    };
+
+    function renderGrid() {
+      const q = search.value.trim().toLowerCase();
+      const searching = q !== '';
+      $('hero').hidden = searching;
+      document.querySelector('main').classList.toggle('page-top', searching);
+      renderContinue(data.movies);
+
+      const shown = data.movies
+        .filter((m) => !q || `${m.title} ${m.description}`.toLowerCase().includes(q))
+        .sort(sorters[sort.value]);
+
+      $('list-title').textContent = searching ? `ผลการค้นหา “${search.value.trim()}”` : 'ทั้งหมด';
+      $('count').textContent = shown.length ? `${shown.length} เรื่อง` : '';
+      grid.replaceChildren(...shown.map((m) => movieCard(m)));
+      if (!shown.length) {
+        grid.replaceChildren(searching
+          ? el('div', { class: 'empty' }, el('strong', {}, 'ไม่พบเรื่องที่ค้นหา'), 'ลองใช้คำอื่น หรือพิมพ์แค่บางส่วนของชื่อ')
+          : el('div', { class: 'empty' }, el('strong', {}, 'ยังไม่มีหนัง'), 'อัปโหลดวิดีโอเข้าช่อง Telegram แล้วกดปุ่มซิงก์'));
+      }
+    }
+
+    function renderNotice() {
+      const { status } = data;
+      const notice = $('notice');
+      notice.replaceChildren();
+      if (status?.telegram === 'error') {
+        notice.append(el('div', { class: 'notice error' },
+          'เชื่อมต่อ Telegram ไม่สำเร็จ: ', el('code', {}, status.error),
+          el('br'), 'ตรวจไฟล์ .env แล้วรีสตาร์ตเซิร์ฟเวอร์ (ดูขั้นตอนใน README.md)'));
+      } else if (status?.telegram === 'connecting') {
+        notice.append(el('div', { class: 'notice' }, 'กำลังเชื่อมต่อ Telegram…'));
+      }
+    }
+
+    async function load() {
+      try {
+        data = await fetchMovies();
+      } catch (err) {
+        data = { movies: [], status: { telegram: 'error', error: err.message } };
+      }
+      document.title = data.siteName || 'Movies';
+      $('brand-name').textContent = data.siteName || 'Movies';
+      syncBtn.title = data.syncedAt
+        ? `ซิงก์ล่าสุด ${new Date(data.syncedAt).toLocaleString('th-TH')} · กดเพื่อซิงก์ใหม่`
+        : 'ซิงก์รายการหนังจากช่อง Telegram';
+      renderNotice();
+      renderHero(data.movies);
+      renderGrid();
+      if (data.status?.telegram === 'connecting') setTimeout(load, 2000);
+    }
+
+    syncBtn.addEventListener('click', async () => {
+      if (syncBtn.classList.contains('spinning')) return;
+      syncBtn.classList.add('spinning');
+      try {
+        const result = await fetch('/api/sync', { method: 'POST' }).then((r) => r.json());
+        if (!result.ok) alert(`ซิงก์ไม่สำเร็จ: ${result.error}`);
+        await load();
+      } finally {
+        syncBtn.classList.remove('spinning');
+      }
+    });
+
+    search.addEventListener('input', renderGrid);
+    sort.addEventListener('change', () => {
+      localStorage.setItem('sort', sort.value);
+      renderGrid();
+    });
+    sort.value = localStorage.getItem('sort') || 'new';
+
+    // กด / เพื่อไปที่ช่องค้นหา
+    addEventListener('keydown', (e) => {
+      if (e.key === '/' && document.activeElement !== search) {
+        e.preventDefault();
+        search.focus();
+      }
+      if (e.key === 'Escape' && document.activeElement === search) {
+        search.value = '';
+        renderGrid();
+        search.blur();
+      }
+    });
+
+    // กลับมาจากหน้าเล่น (ปุ่ม back) ให้อัปเดตความคืบหน้า
+    addEventListener('pageshow', (e) => { if (e.persisted) load(); });
+
+    load();
+  </script>
+</body>
+</html>

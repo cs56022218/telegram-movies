@@ -1,0 +1,25 @@
+{
+  "name": "telegram-movie-site",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node --test test/",
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "login": "node scripts/login.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "type": "module",
+  "dependencies": {
+    "big-integer": "^1.6.52",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "input": "^1.0.1",
+    "telegram": "^2.26.22"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
