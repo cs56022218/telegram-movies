@@ -20,4 +20,6 @@ export const config = {
   siteUser: process.env.SITE_USER || 'viewer',
   sitePassword: process.env.SITE_PASSWORD || '',
   syncIntervalMinutes: Number(process.env.SYNC_INTERVAL_MINUTES ?? 10),
+  // หน่วยความจำที่ใช้จำก้อนวิดีโอล่าสุด (MB) ลดลงได้ถ้าเครื่องแรมน้อย, 0 = ไม่แคช
+  chunkCacheMB: Number(process.env.CHUNK_CACHE_MB ?? 64),
 };

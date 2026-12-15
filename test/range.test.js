@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
-import { parseRange, readRange } from '../src/range.js';
+import { parseRange, readRange, createChunkCache } from '../src/range.js';
 
 test('parseRange: รูปแบบต่าง ๆ', () => {
   assert.equal(parseRange(undefined, 1000), null);
@@ -70,4 +70,53 @@ test('readRange: หยุดเมื่อผู้เรียกเลิก
   const { fetchChunk, calls } = fakeTelegram(file, chunk);
   for await (const _ of readRange(fetchChunk, 0, file.length - 1, chunk)) break;
   assert.equal(calls.length, 1);
+});
+
+test('readRange: prefetch ได้ผลเหมือนเดิม และขอพร้อมกันไม่เกินที่กำหนด', async () => {
+  const file = crypto.randomBytes(10_000);
+  let active = 0;
+  let maxActive = 0;
+  const fetchChunk = async (offset, limit) => {
+    active++;
+    maxActive = Math.max(maxActive, active);
+    await new Promise((r) => setTimeout(r, 2));
+    active--;
+    return file.subarray(offset, offset + limit);
+  };
+  const parts = [];
+  for await (const p of readRange(fetchChunk, 1500, 8765, 1000, { prefetch: 3 })) parts.push(p);
+  assert.deepEqual(Buffer.concat(parts), file.subarray(1500, 8766));
+  assert.equal(maxActive, 4);
+});
+
+test('readRange: ไม่ขอเกินช่วงที่ต้องการแม้มี prefetch', async () => {
+  const asked = [];
+  const fetchChunk = async (offset, limit) => {
+    asked.push(offset);
+    return Buffer.alloc(limit);
+  };
+  for await (const _ of readRange(fetchChunk, 0, 1999, 1000, { prefetch: 5 }));
+  assert.deepEqual(asked, [0, 1000]);
+});
+
+test('createChunkCache: จำก้อนล่าสุด รวมคำขอซ้อน และทิ้งก้อนเก่าเมื่อเต็ม', async () => {
+  const cached = createChunkCache(3000);
+  let loads = 0;
+  const load = (n) => async () => {
+    loads++;
+    return Buffer.alloc(1000, n);
+  };
+  const [a, b] = await Promise.all([cached('a', load(1)), cached('a', load(1))]);
+  assert.equal(a, b);
+  assert.equal(loads, 1);
+  await cached('b', load(2));
+  await cached('c', load(3));
+  await cached('a', load(1)); // ยังอยู่ในแคช และกลายเป็นก้อนที่ใช้ล่าสุด
+  assert.equal(loads, 3);
+  await cached('d', load(4)); // เต็ม → ทิ้ง b ซึ่งเก่าสุด
+  await cached('b', load(2));
+  assert.equal(loads, 5);
+  await assert.rejects(cached('e', async () => { throw new Error('boom'); }));
+  await cached('e', load(5)); // error ไม่ถูกจำไว้
+  assert.equal(loads, 6);
 });

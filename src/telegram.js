@@ -3,7 +3,7 @@ import { Api, TelegramClient, utils } from 'telegram';
 import { StringSession } from 'telegram/sessions/index.js';
 import { errors } from 'telegram';
 import { config } from './config.js';
-import { readRange } from './range.js';
+import { readRange, createChunkCache, CHUNK_SIZE } from './range.js';
 import { parseCaption } from './caption.js';
 
 let client;
@@ -116,6 +116,10 @@ export async function getVideo(id) {
 }
 
 /** สตรีมไบต์ start..end ของวิดีโอ id */
+// ขอล่วงหน้า 3 ก้อน (รวมก้อนปัจจุบันเป็น 4 คำขอพร้อมกัน) และจำก้อนล่าสุดไว้ตามขนาดใน CHUNK_CACHE_MB
+const STREAM_PREFETCH = 3;
+const chunkCache = createChunkCache(config.chunkCacheMB * 1024 * 1024);
+
 export async function* streamVideo(id, start, end) {
   let message = await getMessage(id);
   if (!message) throw new Error('not found');
@@ -150,7 +154,10 @@ export async function* streamVideo(id, start, end) {
     }
   };
 
-  yield* readRange(fetchChunk, start, end);
+  yield* readRange(
+    (offset, limit) => chunkCache(`${id}:${offset}`, () => fetchChunk(offset, limit)),
+    start, end, CHUNK_SIZE, { prefetch: STREAM_PREFETCH },
+  );
 }
 
 /** ดาวน์โหลดภาพปกจาก thumbnail ของวิดีโอ (ขนาดใหญ่สุดที่มี) */
